@@ -19,7 +19,7 @@ export const BUILDING_TYPES: Record<BuildingTypeId, BuildingType> = {
 
 /**
  * Required parking under BKK ordinance 2544 ข้อ 83 to 85, plus the large-building rule ข้อ 84 (16).
- * `floorArea` excludes parking. Fractions round up.
+ * Decision (customer: General Machines): `floorArea` excludes parking. Fractions round up.
  */
 export function requiredParking(type: BuildingTypeId, floorArea: number, units: number, unitSize: number): number {
 	const large = floorArea > 2_000;

@@ -3,7 +3,7 @@ import { firstSelfIntersection, signedArea } from '#lib/geo/geometry.js';
 import { LocalProjection, type LngLat } from '#lib/geo/projection.js';
 import { BUILDING_TYPES, type BuildingTypeId } from '#lib/rules/building-types.js';
 import { Y7 } from '#lib/rules/zone.js';
-import { DEMO_PLOT, guessEdges, nearestStation, type EdgeGuess, type SiteData } from '#lib/site/site.js';
+import { DEMO_PLOT, guessEdges, nearestStation, walkingDistance, type EdgeGuess, type SiteData } from '#lib/site/site.js';
 
 export type Mode = 'edit' | 'draw';
 
@@ -45,6 +45,7 @@ export class AppState {
 	localRing = $derived(this.proj ? this.ring.map((c) => this.proj!.toLocal(c)) : []);
 	selfIntersection = $derived(this.localRing.length >= MIN_VERTICES ? firstSelfIntersection(this.localRing) : -1);
 	station = $derived(this.site && this.ring.length ? nearestStation(this.site, this.ring) : null);
+	walkDistance = $derived(this.site && this.ring.length ? walkingDistance(this.site, this.ring) : null);
 	stationDistance = $derived(this.stationOverride ?? this.station?.distance ?? Infinity);
 
 	inputs = $derived.by<Inputs | null>(() => {

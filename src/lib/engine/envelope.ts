@@ -73,7 +73,7 @@ export interface HeightPlaneRoad {
 
 /**
  * Roads capping height (MR 55 ข้อ 44 to 46). Unequal roads at a corner or parallel within 60 m: the wider applies.
- * Decision (code): other multi-road cases apply every road's plane, the conservative reading of
+ * Decision (customer: General Machines): other multi-road cases apply every road's plane, the conservative reading of
  * "the road nearest the building", since which road is nearest depends on the final design.
  */
 export function heightPlaneRoads(plot: Plot, groups: RoadGroup[]): { roads: HeightPlaneRoad[]; rule: string } {

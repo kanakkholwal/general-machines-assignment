@@ -42,8 +42,8 @@ function setKind(i: number, kind: EdgeKind) {
 		{/if}
 		<p class="text-muted-foreground">
 			{#if app.station}
-				{app.station.name}: {Math.round(app.station.distance)} m
-				{app.station.distance <= 500 ? '(within 500 m)' : ''}
+				{app.station.name}: {Math.round(app.station.distance)} m straight{app.station.distance <= 500 ? ' (within 500 m)' : ''},
+				{app.walkDistance === null ? 'no walking route found' : `${Math.round(app.walkDistance)} m walk`}
 			{:else}
 				No rail station in the loaded area.
 			{/if}
@@ -202,7 +202,7 @@ function setKind(i: number, kind: EdgeKind) {
 			/>
 			<NumberInput
 				size="sm"
-				label="Station distance"
+				label="Station (straight)"
 				bind:value={() => (Number.isFinite(app.stationDistance) ? Math.round(app.stationDistance) : null), (v) => (app.stationOverride = v)}
 				min={0}
 				max={5000}

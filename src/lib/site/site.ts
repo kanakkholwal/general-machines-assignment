@@ -61,6 +61,131 @@ export function nearestStation(site: SiteData, ring: LngLat[]): { name: string; 
 	return best;
 }
 
+const NOT_WALKABLE = new Set(['motorway', 'motorway_link', 'trunk_link', 'construction', 'proposed', 'raceway', 'bus_guideway']);
+/** Plot corners farther than this from any path count as unreachable on foot. */
+const MAX_SNAP_M = 80;
+
+interface WalkGraph {
+	nodes: LngLat[];
+	/** Walking metres from the nearest station to each node. */
+	toStation: Float64Array;
+}
+
+const walkGraphs = new WeakMap<SiteData, WalkGraph>();
+
+/** Planar metres; under 0.1% off at plot scale and much cheaper than haversine. */
+function fastDist(a: LngLat, b: LngLat): number {
+	const kx = 111_320 * Math.cos((a[1] * Math.PI) / 180);
+	return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * 110_574);
+}
+
+/** Multi-source Dijkstra over the OSM path network, from every station at once. */
+function walkGraph(site: SiteData): WalkGraph {
+	const cached = walkGraphs.get(site);
+	if (cached) return cached;
+	const index = new Map<string, number>();
+	const nodes: LngLat[] = [];
+	const adj: [number, number][][] = [];
+	const id = (c: LngLat) => {
+		const k = `${c[0]},${c[1]}`;
+		let i = index.get(k);
+		if (i === undefined) {
+			i = nodes.push(c) - 1;
+			index.set(k, i);
+			adj.push([]);
+		}
+		return i;
+	};
+	for (const f of site.features) {
+		if (f.properties.kind !== 'road' || f.geometry.type !== 'LineString' || NOT_WALKABLE.has(f.properties.highway ?? '')) continue;
+		const cs = f.geometry.coordinates as LngLat[];
+		for (let k = 0; k + 1 < cs.length; k++) {
+			const a = id(cs[k]);
+			const b = id(cs[k + 1]);
+			const w = fastDist(cs[k], cs[k + 1]);
+			adj[a].push([b, w]);
+			adj[b].push([a, w]);
+		}
+	}
+
+	const toStation = new Float64Array(nodes.length).fill(Infinity);
+	const heap: [number, number][] = [];
+	const push = (d: number, n: number) => {
+		heap.push([d, n]);
+		for (let i = heap.length - 1; i > 0; ) {
+			const p = (i - 1) >> 1;
+			if (heap[p][0] <= heap[i][0]) break;
+			[heap[p], heap[i]] = [heap[i], heap[p]];
+			i = p;
+		}
+	};
+	const pop = () => {
+		const top = heap[0];
+		const last = heap.pop() as [number, number];
+		if (heap.length) {
+			heap[0] = last;
+			for (let i = 0; ; ) {
+				const l = 2 * i + 1;
+				const r = l + 1;
+				let m = i;
+				if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+				if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+				if (m === i) break;
+				[heap[m], heap[i]] = [heap[i], heap[m]];
+				i = m;
+			}
+		}
+		return top;
+	};
+
+	for (const f of site.features) {
+		if (f.properties.kind !== 'station' || f.geometry.type !== 'Point') continue;
+		const s = f.geometry.coordinates as LngLat;
+		let best = -1;
+		let bestD = Infinity;
+		nodes.forEach((n, i) => {
+			const d = fastDist(s, n);
+			if (d < bestD) [best, bestD] = [i, d];
+		});
+		if (best >= 0 && bestD < toStation[best]) {
+			toStation[best] = bestD;
+			push(bestD, best);
+		}
+	}
+	while (heap.length) {
+		const [d, n] = pop();
+		if (d > toStation[n]) continue;
+		for (const [m, w] of adj[n]) {
+			if (d + w < toStation[m]) {
+				toStation[m] = d + w;
+				push(d + w, m);
+			}
+		}
+	}
+
+	const g = { nodes, toStation };
+	walkGraphs.set(site, g);
+	return g;
+}
+
+/**
+ * Walking metres from the plot to the nearest station along OSM paths, or null if unreachable.
+ * Decision (customer: General Machines): shown beside the straight line; the 500 m exception
+ * still uses the straight line, as Plan 2556 states a radius.
+ */
+export function walkingDistance(site: SiteData, ring: LngLat[]): number | null {
+	const { nodes, toStation } = walkGraph(site);
+	let best = Infinity;
+	for (let i = 0; i < nodes.length; i++) {
+		if (!Number.isFinite(toStation[i])) continue;
+		for (const p of ring) {
+			const snap = fastDist(p, nodes[i]);
+			if (snap <= MAX_SNAP_M && snap + toStation[i] < best) best = snap + toStation[i];
+		}
+	}
+	return Number.isFinite(best) ? best : null;
+}
+
 export interface EdgeGuess extends PlotEdge {
 	estimated: boolean;
 }

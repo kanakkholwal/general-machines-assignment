@@ -129,7 +129,9 @@ export function compute(inputs: Inputs): Result {
 								: `≤ ${cap.limit.toLocaleString()} m² unless road ≥ ${cap.exceptRoadWidth} m or station ≤ 500 m${cap.hardLimit ? `; never > ${cap.hardLimit.toLocaleString()} m²` : ''}`,
 						binding: !gfaCapReason.startsWith('FAR') || Number.isFinite(maxUnits),
 						source: cap.unit === 'rooms' ? SRC.hotel50 : type === 'office' ? SRC.office1k : SRC.residential10k,
-						note: nearStation ? `Station ${Math.round(inputs.stationDistance)} m away: exception met.` : `Station ${Math.round(inputs.stationDistance)} m away.`
+						note: nearStation
+							? `Station ${Math.round(inputs.stationDistance)} m in a straight line: exception met.`
+							: `Station ${Math.round(inputs.stationDistance)} m in a straight line; the 500 m radius is not walking distance.`
 					}
 				]
 			: []),

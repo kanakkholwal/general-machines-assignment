@@ -114,7 +114,10 @@ function programFor(inputs: Inputs): Program {
 	};
 }
 
-/** Largest main (non-parking) area whose total with its parking area stays within `capacity`. */
+/**
+ * Largest main (non-parking) area whose total with its parking area stays within `capacity`.
+ * Decision (customer: General Machines): parking floors count toward FAR; podium parking, no basement.
+ */
 export function solveMainArea(capacity: number, prog: Program, a: Assumptions, maxUnits = Infinity): number {
 	let lo = 0;
 	let hi = capacity;
