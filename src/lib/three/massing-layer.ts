@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { MercatorCoordinate, type CustomLayerInterface, type Map as MlMap } from 'maplibre-gl';
 import type { LngLat } from '#lib/geo/projection.js';
 import type { MultiPolygon } from '#lib/geo/geometry.js';
-import type { Design, Envelope, FloorUse } from '#lib/engine/index.js';
+import type { Design, Envelope, FloorPlate, FloorUse } from '#lib/engine/index.js';
 
 const FLOOR_GAP = 0.18;
+const OUTLINE_STEP = 0.08;
 
 const COLORS: Record<FloorUse, number> = {
-	lobby: 0xe9e4d8,
-	parking: 0xb9c0c9,
-	main: 0xf5f1e8
+	lobby: 0x4b5563,
+	parking: 0x8b95a3,
+	main: 0xf3a25b
 };
 
 function shapesOf(mp: MultiPolygon): THREE.Shape[] {
@@ -29,6 +30,17 @@ function extrude(mp: MultiPolygon, base: number, depth: number): THREE.BufferGeo
 	g.rotateX(-Math.PI / 2);
 	g.translate(0, base, 0);
 	return g;
+}
+
+/** Joins consecutive floors with the same plate so the envelope reads as a few setback steps. */
+function mergePlates(plates: FloorPlate[]): FloorPlate[] {
+	const out: FloorPlate[] = [];
+	for (const p of plates) {
+		const last = out.at(-1);
+		if (last && Math.abs(last.area - p.area) < 0.5 && Math.abs(last.top - p.base) < 1e-6) out[out.length - 1] = { ...last, top: p.top };
+		else out.push({ ...p });
+	}
+	return out;
 }
 
 export interface MassingState {
@@ -53,13 +65,13 @@ export class MassingLayer implements CustomLayerInterface {
 	private root = new THREE.Group();
 	private modelMatrix = new THREE.Matrix4();
 	private materials = {
-		envelope: new THREE.MeshLambertMaterial({ color: 0x4f7cff, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }),
-		envelopeEdge: new THREE.LineBasicMaterial({ color: 0x3a63e0, transparent: true, opacity: 0.55 }),
+		envelope: new THREE.MeshLambertMaterial({ color: 0x4f7cff, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }),
+		envelopeEdge: new THREE.LineBasicMaterial({ color: 0x2a78d6, transparent: true, opacity: 0.7 }),
 		floor: Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, new THREE.MeshLambertMaterial({ color: c })])) as Record<
 			FloorUse,
 			THREE.MeshLambertMaterial
 		>,
-		edge: new THREE.LineBasicMaterial({ color: 0x5b5346, transparent: true, opacity: 0.35 })
+		edge: new THREE.LineBasicMaterial({ color: 0x7a3e12, transparent: true, opacity: 0.3 })
 	};
 
 	constructor(private origin: LngLat) {
@@ -118,12 +130,18 @@ export class MassingLayer implements CustomLayerInterface {
 		}
 
 		if (envelope && showEnvelope) {
-			for (const p of envelope.plates) {
+			const plates = mergePlates(envelope.plates);
+			let outlined = Infinity;
+			plates.forEach((p, i) => {
 				const g = extrude(p.shape, p.base, p.top - p.base);
-				if (!g) continue;
+				if (!g) return;
 				this.root.add(new THREE.Mesh(g, this.materials.envelope));
-				this.root.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), this.materials.envelopeEdge));
-			}
+				// Outline only visible steps; the height plane trims a sliver every floor.
+				if (i === plates.length - 1 || Math.abs(p.area - outlined) > OUTLINE_STEP * outlined || i === 0) {
+					outlined = p.area;
+					this.root.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), this.materials.envelopeEdge));
+				}
+			});
 		}
 		this.map?.triggerRepaint();
 	}

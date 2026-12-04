@@ -2,6 +2,8 @@
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+// Vite pre-bundling breaks MapLibre's relative worker URL; the worker file is self-contained.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature, FeatureCollection, LineString, Polygon as GeoPolygon } from 'geojson';
 import { onDestroy, onMount, untrack } from 'svelte';
 import type { MultiPolygon } from '#lib/geo/geometry.js';
@@ -12,6 +14,8 @@ import { MassingLayer } from '#lib/three/massing-layer.js';
 let { app }: { app: AppState } = $props();
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+/** Keeps the plot clear of the floating side panels. */
+const PLOT_PADDING = { top: 120, bottom: 160, left: 420, right: 460 };
 const EDGE_COLOR = { road: '#2a78d6', neighbour: '#8a8f98', water: '#1baf7a' };
 
 let container: HTMLDivElement;
@@ -42,6 +46,7 @@ function source(id: string) {
 }
 
 onMount(() => {
+	maplibregl.setWorkerUrl(workerUrl);
 	const center = app.ring[0] ?? [100.5975, 13.7052];
 	map = new maplibregl.Map({
 		container,
@@ -53,6 +58,7 @@ onMount(() => {
 		maxPitch: 80,
 		canvasContextAttributes: { antialias: true }
 	});
+	if (import.meta.env.DEV) Object.assign(window, { __map: map });
 	map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
 	map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
@@ -145,6 +151,7 @@ onMount(() => {
 			app.finishDraw();
 		});
 		loaded = true;
+		flyToPlot(0);
 	});
 });
 
@@ -258,15 +265,17 @@ $effect(() => {
 	});
 });
 
-export function flyToPlot() {
+export function flyToPlot(duration = 900) {
 	if (!map || app.ring.length === 0) return;
 	const b = new maplibregl.LngLatBounds();
 	for (const p of app.ring) b.extend(p);
-	map.fitBounds(b, { padding: 220, pitch: 58, bearing: map.getBearing(), duration: 900, maxZoom: 18 });
+	map.fitBounds(b, { padding: PLOT_PADDING, pitch: 58, bearing: map.getBearing(), duration, maxZoom: 18 });
 }
 </script>
 
-<div bind:this={container} class="absolute inset-0"></div>
+<div class="absolute inset-0">
+	<div bind:this={container} class="h-full w-full"></div>
+</div>
 
 <style>
 :global(.vertex-handle) {

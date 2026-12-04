@@ -34,13 +34,13 @@ onMount(() => {
 			<h1 class="text-base font-semibold">Plot feasibility</h1>
 			<p class="text-xs text-muted-foreground">Bangkok Comprehensive Plan 2556 · Building Control Act</p>
 		</header>
-		<ScrollArea class="min-h-0 flex-1">
+		<ScrollArea class="min-h-0 flex-1" maxHeight="100%">
 			<InputsPanel {app} onFocusPlot={() => mapView?.flyToPlot()} />
 		</ScrollArea>
 	</aside>
 
 	<aside class="panel right-3 w-[24rem]">
-		<ScrollArea class="min-h-0 flex-1">
+		<ScrollArea class="min-h-0 flex-1" maxHeight="100%">
 			<ResultsPanel {app} />
 		</ScrollArea>
 	</aside>
