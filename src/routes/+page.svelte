@@ -20,6 +20,10 @@ let dataProgress = $state(0);
 // MapLibre and three.js are ~2 MB; a separate chunk lets the panels and loader paint first.
 let MapView = $state<Component<MapViewProps> | null>(null);
 let mapReady = $state(false);
+let mapAttempt = $state(0);
+// The style or tiles can fail without an event we can trust, so stop waiting after this long.
+const DRAW_TIMEOUT_MS = 20_000;
+const SLOW_MAP = 'The map is taking too long to draw.';
 
 const step = $derived.by((): { label: string; progress: number | null } => {
 	if (!app.site) return { label: 'Downloading buildings and roads', progress: dataProgress };
@@ -28,7 +32,19 @@ const step = $derived.by((): { label: string; progress: number | null } => {
 });
 const fadeMs = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200;
 
+$effect(() => {
+	if (!app.site || !MapView || mapReady || error) return;
+	const t = setTimeout(() => (error = SLOW_MAP), DRAW_TIMEOUT_MS);
+	return () => clearTimeout(t);
+});
+
+function onMapReady() {
+	mapReady = true;
+	if (error === SLOW_MAP) error = null;
+}
+
 function load() {
+	if (error === SLOW_MAP) mapAttempt++;
 	error = null;
 	dataProgress = 0;
 	if (!MapView)
@@ -108,7 +124,9 @@ onMount(load);
 
 	<div class="relative isolate order-first h-[46dvh] shrink-0 lg:absolute lg:inset-0 lg:h-auto">
 		{#if app.site && MapView}
-			<MapView {app} onready={() => (mapReady = true)} />
+			{#key mapAttempt}
+				<MapView {app} onready={onMapReady} />
+			{/key}
 		{/if}
 		{#if error}
 			<div role="alert" class="absolute inset-0 z-10 grid place-items-center bg-muted p-6 text-center text-sm">
