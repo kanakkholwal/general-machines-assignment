@@ -19,14 +19,7 @@ const pct = $derived(progress === null ? null : Math.round(progress * 100));
 				<span class="text-xs text-muted-foreground tabular-nums" aria-hidden="true">{pct}%</span>
 			{/if}
 		</div>
-		<div
-			class="track"
-			role="progressbar"
-			aria-label={label}
-			aria-valuemin={0}
-			aria-valuemax={100}
-			aria-valuenow={pct ?? undefined}
-		>
+		<div class="track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
 			{#if pct === null}
 				<div class="bar indeterminate"></div>
 			{:else}

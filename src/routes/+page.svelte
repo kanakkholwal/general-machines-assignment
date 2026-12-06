@@ -47,10 +47,7 @@ function load() {
 	if (error === SLOW_MAP) mapAttempt++;
 	error = null;
 	dataProgress = 0;
-	if (!MapView)
-		import('#lib/components/map-view.svelte')
-			.then((m) => (MapView = m.default))
-			.catch(() => (error = 'Couldn’t load the map.'));
+	if (!MapView) import('#lib/components/map-view.svelte').then((m) => (MapView = m.default)).catch(() => (error = 'Couldn’t load the map.'));
 	if (!app.site)
 		loadSite('/data/site-onnut.json', (p) => (dataProgress = p), __SITE_BYTES__)
 			.then((s) => app.setSite(s))
