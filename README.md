@@ -1,56 +1,41 @@
-# sv
+# Bangkok plot feasibility
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+Draw a plot on a map in Bangkok, pick a building type, and see what the law lets you build: rules, the allowed space, and four concept designs with a pass/fail checklist, in 3D among the real buildings around it.
 
-## Creating a project
+Live: https://bangkok-plot-feasibility.kanakkholwal-e69.workers.dev
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Scope
 
-```sh
-# create a new project
-npx sv create my-app
-```
+- One zone: ย.7, medium-density residential, Bangkok Comprehensive Plan B.E. 2556.
+- Building types: condominium, apartment, hotel, office.
+- Rules: FAR, open space, road and neighbour setbacks, height vs road width, high-rise and extra-large conditions, station and road-width exceptions, parking.
+- Every rule cites its clause and source (Plan 2556, Ministerial Regulations 7, 33, 55, Bangkok Ordinance 2544). Research notes and confidence per rule are in [research.md](research.md).
 
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-pnpm dlx sv@1.7.1 create --template minimal --types ts --install pnpm _scaffold
-```
-
-## Adding features
-
-Add features to your project with `sv add`:
+## Run
 
 ```sh
-npx sv add
+pnpm install
+pnpm dev
+pnpm test    # rules engine
+pnpm build   # static site in build/
 ```
 
-For example, to add Tailwind CSS:
+Deploy: `pnpm build && npx wrangler deploy`.
 
-```sh
-npx sv add tailwindcss
-```
+## Layout
 
-## Developing
+- `src/lib/rules/`: zone values, building types, citations.
+- `src/lib/engine/`: envelope, designs, checklist. Pure functions, no UI.
+- `src/lib/geo/`: polygon offsets (Clipper) and projection.
+- `src/lib/site/`: surrounding buildings and roads, road detection for plot edges.
+- `src/lib/three/`: three.js custom layer drawing the envelope and design on the map.
+- `scripts/bake-site.mjs`: bakes OSM data for a bounding box into `static/data/`.
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+## Known limits
 
-```sh
-npm run dev
+- Surroundings are baked OSM data for the On Nut demo area.
+- Zone is fixed to ย.7; the tool does not look up the zone of an arbitrary plot.
+- Road width is estimated by road class unless you enter the right-of-way width.
+- Indicative only. Not legal or architectural advice.
 
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+Map data: OpenStreetMap contributors, ODbL. Tiles: OpenFreeMap.
