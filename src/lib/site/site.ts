@@ -36,10 +36,11 @@ const WIDTH_BY_CLASS: Record<string, number> = {
 	service: 6
 };
 
-export async function loadSite(url: string): Promise<SiteData> {
+/** `onProgress` gets 0..1 against `expectedBytes` (decompressed), capped below 1 until parsed. */
+export async function loadSite(url: string, onProgress?: (p: number) => void, expectedBytes = 0): Promise<SiteData> {
 	const res = await fetch(url);
 	if (!res.ok) throw new Error(`site data ${res.status}`);
-	const data = (await res.json()) as SiteData;
+	const data = (await readJson(res, onProgress, expectedBytes)) as SiteData;
 	for (const f of data.features) {
 		const p = f.properties;
 		if (p.kind === 'building' && p.heightSource === 'none') {
@@ -48,6 +49,23 @@ export async function loadSite(url: string): Promise<SiteData> {
 		}
 	}
 	return data;
+}
+
+async function readJson(res: Response, onProgress: ((p: number) => void) | undefined, expected: number): Promise<unknown> {
+	if (!onProgress || !res.body || expected <= 0) return res.json();
+	const reader = res.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let received = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		chunks.push(value);
+		received += value.length;
+		onProgress(Math.min(received / expected, 0.99));
+	}
+	const text = await new Blob(chunks as BlobPart[]).text();
+	onProgress(1);
+	return JSON.parse(text);
 }
 
 export function nearestStation(site: SiteData, ring: LngLat[]): { name: string; distance: number } | null {

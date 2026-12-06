@@ -1,7 +1,8 @@
 <script lang="ts">
-import { onMount } from 'svelte';
+import { onMount, type Component } from 'svelte';
+import { fade } from 'svelte/transition';
 import InputsPanel from '#lib/components/inputs-panel.svelte';
-import MapView from '#lib/components/map-view.svelte';
+import MapLoader from '#lib/components/map-loader.svelte';
 import ResultsPanel from '#lib/components/results-panel.svelte';
 import { Button } from '#lib/components/ui/button/index.js';
 import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
@@ -9,16 +10,35 @@ import { ToggleGroup, ToggleGroupItem } from '#lib/components/ui/toggle-group/in
 import { loadSite } from '#lib/site/site.js';
 import { AppState } from '#lib/state/app.svelte.js';
 
+type MapViewProps = { app: AppState; onready?: () => void };
+
 const app = new AppState();
 let error = $state<string | null>(null);
 /** Which panel the bottom sheet shows below the desktop breakpoint. */
 let sheet = $state<'inputs' | 'results'>('inputs');
+let dataProgress = $state(0);
+// MapLibre and three.js are ~2 MB; a separate chunk lets the panels and loader paint first.
+let MapView = $state<Component<MapViewProps> | null>(null);
+let mapReady = $state(false);
+
+const step = $derived.by((): { label: string; progress: number | null } => {
+	if (!app.site) return { label: 'Downloading buildings and roads', progress: dataProgress };
+	if (!MapView) return { label: 'Loading the 3D map', progress: null };
+	return { label: 'Drawing the map', progress: null };
+});
+const fadeMs = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200;
 
 function load() {
 	error = null;
-	loadSite('/data/site-onnut.json')
-		.then((s) => app.setSite(s))
-		.catch(() => (error = 'Couldn’t load the map data for this area.'));
+	dataProgress = 0;
+	if (!MapView)
+		import('#lib/components/map-view.svelte')
+			.then((m) => (MapView = m.default))
+			.catch(() => (error = 'Couldn’t load the map.'));
+	if (!app.site)
+		loadSite('/data/site-onnut.json', (p) => (dataProgress = p), __SITE_BYTES__)
+			.then((s) => app.setSite(s))
+			.catch(() => (error = 'Couldn’t load the map data for this area.'));
 }
 
 onMount(load);
@@ -86,18 +106,21 @@ onMount(load);
 		</aside>
 	</div>
 
-	<div class="relative order-first h-[46dvh] shrink-0 lg:absolute lg:inset-0 lg:h-auto">
-		{#if app.site}
-			<MapView {app} />
-		{:else if error}
-			<div role="alert" class="grid h-full place-items-center p-6 text-center text-sm">
+	<div class="relative isolate order-first h-[46dvh] shrink-0 lg:absolute lg:inset-0 lg:h-auto">
+		{#if app.site && MapView}
+			<MapView {app} onready={() => (mapReady = true)} />
+		{/if}
+		{#if error}
+			<div role="alert" class="absolute inset-0 z-10 grid place-items-center bg-muted p-6 text-center text-sm">
 				<div class="flex flex-col items-center gap-3">
 					<p>{error} Check your connection and try again.</p>
 					<Button size="sm" onclick={load}>Try again</Button>
 				</div>
 			</div>
-		{:else}
-			<div class="grid h-full place-items-center text-sm text-muted-foreground" role="status">Loading map data…</div>
+		{:else if !mapReady}
+			<div class="absolute inset-0 z-10" out:fade={{ duration: fadeMs }}>
+				<MapLoader label={step.label} progress={step.progress} />
+			</div>
 		{/if}
 	</div>
 </main>

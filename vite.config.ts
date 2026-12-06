@@ -2,10 +2,13 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { statSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
 	test: { include: ['src/**/*.test.ts'] },
+	// Decompressed size: Content-Length is the gzip size when the host compresses, so it can't drive percent.
+	define: { __SITE_BYTES__: JSON.stringify(statSync('static/data/site-onnut.json').size) },
 	plugins: [
 		tailwindcss(),
 		sveltekit({

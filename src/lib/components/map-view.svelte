@@ -11,7 +11,8 @@ import type { LngLat, LocalProjection } from '#lib/geo/projection.js';
 import type { AppState } from '#lib/state/app.svelte.js';
 import { MassingLayer } from '#lib/three/massing-layer.js';
 
-let { app }: { app: AppState } = $props();
+/** `onready` fires once the style, site layers and first tiles have drawn. */
+let { app, onready }: { app: AppState; onready?: () => void } = $props();
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const DESKTOP = '(min-width: 1024px)';
@@ -180,6 +181,7 @@ onMount(() => {
 		});
 		loaded = true;
 		flyToPlot(0);
+		m.once('idle', () => onready?.());
 	});
 });
 
