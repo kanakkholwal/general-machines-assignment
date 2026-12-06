@@ -1,0 +1,39 @@
+.disclosure {
+	border-top: 1px solid var(--border);
+	padding-top: 1rem;
+}
+.disclosure summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	cursor: pointer;
+	list-style: none;
+	border-radius: 0.5rem;
+}
+.disclosure summary::-webkit-details-marker {
+	display: none;
+}
+.disclosure summary::after {
+	content: '';
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-right: 1.5px solid var(--muted-foreground);
+	border-bottom: 1.5px solid var(--muted-foreground);
+	rotate: 45deg;
+	translate: 0 -2px;
+	transition: rotate var(--duration-fast) var(--ease-ui-out);
+}
+.disclosure[open] summary::after {
+	rotate: 225deg;
+	translate: 0 2px;
+}
+.disclosure summary:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.disclosure summary::after {
+		transition: none;
+	}
+}

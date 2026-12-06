@@ -5,7 +5,7 @@ import type { MultiPolygon } from '#lib/geo/geometry.js';
 import type { Design, Envelope, FloorPlate, FloorUse } from '#lib/engine/index.js';
 
 const FLOOR_GAP = 0.18;
-const OUTLINE_STEP = 0.08;
+const OUTLINE_STEP = 0.2;
 
 const COLORS: Record<FloorUse, number> = {
 	lobby: 0x4b5563,

@@ -40,6 +40,7 @@ export class AppState {
 	mode = $state<Mode>('edit');
 	draft = $state<LngLat[]>([]);
 	selectedEdge = $state<number | null>(null);
+	dragging = $state(false);
 
 	proj = $derived(this.ring.length ? new LocalProjection(this.ring[0]) : null);
 	localRing = $derived(this.proj ? this.ring.map((c) => this.proj!.toLocal(c)) : []);
@@ -59,9 +60,24 @@ export class AppState {
 		};
 	});
 
-	result = $derived.by<Result | null>(() => (this.inputs ? compute(this.inputs) : null));
-	design = $derived<Design | null>(this.result?.designs.find((d) => d.id === this.designId) ?? null);
-	envelope = $derived<Envelope | null>(this.result && this.design ? this.result.envelopes[this.design.regime] : null);
+	#lastValid: Result | null = null;
+	result = $derived.by<Result | null>(() => {
+		const r = this.inputs ? compute(this.inputs) : null;
+		if (r) this.#lastValid = r;
+		return r;
+	});
+	/** While the boundary is invalid, panels keep showing the last valid result, marked stale. */
+	shown = $derived<Result | null>(this.result ?? this.#lastValid);
+	stale = $derived(this.result === null && this.shown !== null);
+	design = $derived<Design | null>(this.shown?.designs.find((d) => d.id === this.designId) ?? null);
+	envelope = $derived<Envelope | null>(this.shown && this.design ? this.shown.envelopes[this.design.regime] : null);
+	/** Count of assumptions changed from the building type's defaults. */
+	changedAssumptions = $derived.by(() => {
+		const d = defaultAssumptions(this.type);
+		return (
+			(Object.keys(d) as (keyof Assumptions)[]).filter((k) => Math.abs(d[k] - this.assumptions[k]) > 1e-9).length + (this.stationOverride === null ? 0 : 1)
+		);
+	});
 
 	setSite(site: SiteData) {
 		this.site = site;
@@ -81,6 +97,7 @@ export class AppState {
 
 	resetAssumptions() {
 		this.assumptions = defaultAssumptions(this.type);
+		this.stationOverride = null;
 	}
 
 	moveVertex(i: number, to: LngLat) {

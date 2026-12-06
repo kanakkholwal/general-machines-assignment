@@ -28,8 +28,8 @@
 	--chart-4: #eda100;
 	--chart-5: #e87ba4;
 	--radius: 0.625rem;
-	--font-heading: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-	--font-body: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+	--font-heading: "Inter Variable", "Noto Sans Thai Variable", ui-sans-serif, system-ui, sans-serif;
+	--font-body: "Inter Variable", "Noto Sans Thai Variable", ui-sans-serif, system-ui, sans-serif;
 	--font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
 	--font-serif: "Newsreader Variable", ui-serif, Georgia, serif;
 	--segment: oklch(100% 0 0);

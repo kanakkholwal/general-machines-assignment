@@ -1,145 +1,167 @@
 <script lang="ts">
-import { Badge } from '#lib/components/ui/badge/index.js';
-import { Separator } from '#lib/components/ui/separator/index.js';
-import { Switch } from '#lib/components/ui/switch/index.js';
 import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.js';
-import type { CheckStatus, DesignId } from '#lib/engine/index.js';
+import type { Check, DesignId } from '#lib/engine/index.js';
 import { fmtArea, fmtInt, fmtM } from '#lib/format.js';
 import type { AppState } from '#lib/state/app.svelte.js';
 
 let { app }: { app: AppState } = $props();
 
-const r = $derived(app.result);
-const d = $derived(app.design);
-const failures = $derived(d?.checks.filter((c) => c.status === 'fail').length ?? 0);
+const TAB_LABEL: Record<DesignId, string> = { max: 'Max', tower: 'Tower', slab: 'Slab', courtyard: 'Courtyard' };
+const REGIME_NOTE = { low: 'low-rise rules', mid: 'mid-rise rules', high: 'high-rise rules' };
 
-const STATUS: Record<CheckStatus, { label: string; variant: 'success' | 'destructive' | 'secondary' }> = {
-	pass: { label: 'Pass', variant: 'success' },
-	fail: { label: 'Fail', variant: 'destructive' },
-	info: { label: 'Info', variant: 'secondary' }
-};
-const REGIME_LABEL = { low: 'Low-rise ≤ 9 m', mid: 'Mid-rise < 23 m', high: 'High-rise' };
-const shortName = (n: string) => n.split(' ')[0];
+const r = $derived(app.shown);
+const d = $derived(app.design);
+const failing = $derived(d?.checks.filter((c) => c.status === 'fail') ?? []);
+const passing = $derived(d?.checks.filter((c) => c.status !== 'fail') ?? []);
+const rules = $derived(r ? [...r.rules].sort((a, b) => Number(b.binding) - Number(a.binding)) : []);
+const unitWord = $derived(app.type === 'hotel' ? 'rooms' : 'units');
 </script>
 
-{#if r && d}
-	<div class="flex flex-col gap-5 p-4 text-sm">
-		<section class="flex flex-col gap-3">
-			<Tabs value={app.designId} onValueChange={(v) => (app.designId = v as DesignId)} variant="segment" size="sm">
-				<TabsList class="w-full">
-					{#each r.designs as option (option.id)}
-						<TabsTrigger value={option.id} class="flex-1">
-							<span
-								class={[
-									'size-1.5 rounded-full',
-									option.unavailable ? 'bg-muted-foreground/40' : option.checks.some((c) => c.status === 'fail') ? 'bg-destructive' : 'bg-success'
-								]}
-							></span>
-							{shortName(option.name)}
-						</TabsTrigger>
-					{/each}
-				</TabsList>
-			</Tabs>
-			<div>
-				<div class="flex items-center justify-between gap-2">
-					<h2 class="text-base font-semibold">{d.name}</h2>
-					{#if !d.unavailable}
-						<Badge variant={failures ? 'destructive' : 'success'}>{failures ? `${failures} failing` : 'All rules pass'}</Badge>
-					{/if}
-				</div>
-				<p class="text-muted-foreground">{d.unavailable ?? d.summary}</p>
-			</div>
-		</section>
-
-		{#if !d.unavailable}
-			<section class="grid grid-cols-3 gap-2">
-				{#each [
-					{ k: 'GFA', v: fmtArea(d.gfa), sub: `${Math.round((d.gfa / r.gfaCap) * 100)}% of cap` },
-					{ k: 'Height', v: fmtM(d.height), sub: `${d.floors.length} floors` },
-					{
-						k: app.type === 'office' ? 'Lettable' : 'Saleable',
-						v: fmtArea(d.netArea),
-						sub: app.type === 'office' ? 'net' : `${fmtInt(d.units)} ${app.type === 'hotel' ? 'keys' : 'units'}`
-					},
-					{ k: 'Parking', v: `${fmtInt(d.parkingProvided)}`, sub: `need ${fmtInt(d.parkingRequired)}` },
-					{ k: 'Coverage', v: `${Math.round((d.groundCoverage / r.plotArea) * 100)}%`, sub: fmtArea(d.groundCoverage) },
-					{ k: 'Regime', v: REGIME_LABEL[d.regime].split(' ')[0], sub: REGIME_LABEL[d.regime].split(' ').slice(1).join(' ') || '≥ 23 m' }
-				] as m (m.k)}
-					<div class="rounded-lg bg-muted px-2.5 py-2">
-						<div class="text-xs text-muted-foreground">{m.k}</div>
-						<div class="font-semibold tabular-nums">{m.v}</div>
-						<div class="text-xs text-muted-foreground tabular-nums">{m.sub}</div>
-					</div>
-				{/each}
-			</section>
-
-			<section class="flex flex-col gap-1">
-				<h3 class="font-semibold">Checklist</h3>
-				<ul class="flex flex-col">
-					{#each d.checks as c (c.id)}
-						<li class="grid grid-cols-[3.25rem_1fr] gap-2 border-b border-border py-2 last:border-0">
-							<Badge size="sm" variant={STATUS[c.status].variant} class="justify-center">{STATUS[c.status].label}</Badge>
-							<div class="min-w-0">
-								<div class="flex items-baseline justify-between gap-2">
-									<span class="font-medium">{c.label}</span>
-									<a href={c.source.url} target="_blank" rel="noreferrer" class="shrink-0 text-xs text-muted-foreground hover:text-primary">{c.source.cite}</a>
-								</div>
-								<div class="text-xs text-muted-foreground tabular-nums">
-									{c.actual} <span class="opacity-60">· need</span> {c.required}
-								</div>
-								{#if c.note}
-									<div class="text-xs text-muted-foreground">{c.note}</div>
-								{/if}
-							</div>
-						</li>
-					{/each}
-				</ul>
-			</section>
+{#snippet checkRow(c: Check)}
+	<li class="flex gap-2.5 py-2">
+		{#if c.status === 'fail'}
+			<svg class="mt-0.5 size-4 shrink-0 text-destructive" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+				<path d="M4.5 4.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+			</svg>
+		{:else}
+			<svg class="mt-0.5 size-4 shrink-0 text-success-strong" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+				<path d="M3.5 8.5l3 3 6-7" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+			</svg>
 		{/if}
-
-		<Separator />
-
-		<section class="flex flex-col gap-1">
-			<div class="flex items-baseline justify-between">
-				<h3 class="font-semibold">Rules on this plot</h3>
-				<span class="text-xs text-muted-foreground tabular-nums">cap {fmtArea(r.gfaCap)}</span>
+		<div class="min-w-0 flex-1">
+			<div class="flex items-baseline justify-between gap-3">
+				<span class="font-medium">
+					<span class="sr-only">{c.status === 'fail' ? 'Fails:' : 'Passes:'}</span>
+					{c.label}
+				</span>
+				<a
+					href={c.source.url}
+					target="_blank"
+					rel="noreferrer"
+					class="shrink-0 text-xs text-muted-foreground underline-offset-2 hover:text-primary hover:underline"
+				>
+					{c.source.cite}
+				</a>
 			</div>
-			<p class="text-xs text-muted-foreground">GFA cap set by {r.gfaCapReason}.</p>
-			<ul class="flex flex-col">
-				{#each r.rules as rule (rule.id)}
-					<li class="border-b border-border py-2 last:border-0">
-						<div class="flex items-baseline justify-between gap-2">
-							<span class="font-medium">
-								{rule.label}
-								<span class="font-normal text-muted-foreground">{rule.labelTh}</span>
-							</span>
-							{#if rule.binding}
-								<Badge size="sm" variant="warning">binding</Badge>
-							{/if}
-						</div>
-						<div class="text-xs tabular-nums">{rule.value}</div>
-						<a href={rule.source.url} target="_blank" rel="noreferrer" class="text-xs text-muted-foreground hover:text-primary">{rule.source.cite}</a>
-						{#if rule.note}
-							<div class="text-xs text-muted-foreground">{rule.note}</div>
+			<p class="text-xs text-muted-foreground tabular-nums">{c.actual}; limit {c.required}</p>
+			{#if c.note && c.status === 'fail'}
+				<p class="text-xs text-muted-foreground">{c.note}</p>
+			{/if}
+		</div>
+	</li>
+{/snippet}
+
+{#if r && d}
+	<div class={['flex flex-col gap-6 px-4 pb-5 text-sm', app.stale && 'opacity-60']}>
+		<Tabs value={app.designId} onValueChange={(v) => (app.designId = v as DesignId)} variant="underline" size="sm">
+			<TabsList class="w-full" aria-label="Design option">
+				{#each r.designs as option (option.id)}
+					<TabsTrigger value={option.id} class="flex-1">
+						{TAB_LABEL[option.id]}
+						{#if !option.unavailable && option.checks.some((c) => c.status === 'fail')}
+							<span class="size-1.5 rounded-full bg-destructive" aria-hidden="true"></span>
+							<span class="sr-only">(fails checks)</span>
 						{/if}
-					</li>
+					</TabsTrigger>
 				{/each}
-			</ul>
+			</TabsList>
+		</Tabs>
+
+		<section aria-labelledby="design-h" class="flex flex-col gap-4">
+			<div>
+				<h2 id="design-h" class="text-base font-semibold text-balance">{d.name}</h2>
+				<p class="text-muted-foreground text-pretty">{d.unavailable ?? d.summary}</p>
+			</div>
+
+			{#if !d.unavailable}
+				<div>
+					<div class="text-3xl font-semibold tracking-tight tabular-nums">{fmtArea(d.gfa)}</div>
+					<div class="text-muted-foreground tabular-nums">
+						floor area{app.type === 'office' ? `, ${fmtArea(d.netArea)} lettable` : `, ${fmtInt(d.units)} ${unitWord} (${fmtArea(d.netArea)} saleable)`}
+					</div>
+				</div>
+
+				<dl class="grid grid-cols-3 gap-3 border-y border-border py-3">
+					<div>
+						<dt class="text-xs text-muted-foreground">Height</dt>
+						<dd class="font-medium tabular-nums">{fmtM(d.height)}</dd>
+						<dd class="text-xs text-muted-foreground tabular-nums">{d.floors.length} floors</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-muted-foreground">Parking</dt>
+						<dd class="font-medium tabular-nums">{fmtInt(d.parkingProvided)} spaces</dd>
+						<dd class="text-xs text-muted-foreground tabular-nums">{fmtInt(d.parkingRequired)} required</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-muted-foreground">Site coverage</dt>
+						<dd class="font-medium tabular-nums">{Math.round((d.groundCoverage / r.plotArea) * 100)}%</dd>
+						<dd class="text-xs text-muted-foreground">{REGIME_NOTE[d.regime]}</dd>
+					</div>
+				</dl>
+
+				<p role="status" class={['font-medium', failing.length ? 'text-destructive-strong' : 'text-success-strong']}>
+					{failing.length ? `${failing.length} of ${d.checks.length} checks fail` : `Passes all ${d.checks.length} checks`}
+				</p>
+				{#if failing.length}
+					<ul class="-mt-2 divide-y divide-border">
+						{#each failing as c (c.id)}
+							{@render checkRow(c)}
+						{/each}
+					</ul>
+				{/if}
+			{/if}
 		</section>
 
 		{#if r.warnings.length}
-			<section class="flex flex-col gap-1 rounded-lg bg-[color-mix(in_oklch,var(--warning)_12%,transparent)] p-3">
+			<section aria-label="Warnings" class="flex flex-col gap-1 rounded-lg bg-[color-mix(in_oklch,var(--warning)_14%,transparent)] px-3 py-2">
 				{#each r.warnings as w (w)}
 					<p class="text-xs text-warning-strong">{w}</p>
 				{/each}
 			</section>
 		{/if}
 
-		<div class="flex items-center justify-between text-xs text-muted-foreground">
-			<Switch size="sm" label="Show allowed envelope" bind:checked={app.showEnvelope} />
-			<span class="tabular-nums">computed in {r.millis.toFixed(0)} ms</span>
-		</div>
+		{#if !d.unavailable && passing.length}
+			<details class="disclosure">
+				<summary>
+					<span class="font-semibold">{failing.length ? 'Passing checks' : 'All checks'}</span>
+					<span class="ml-auto text-xs text-muted-foreground tabular-nums">{passing.length}</span>
+				</summary>
+				<ul class="divide-y divide-border pt-1">
+					{#each passing as c (c.id)}
+						{@render checkRow(c)}
+					{/each}
+				</ul>
+			</details>
+		{/if}
+
+		<details class="disclosure">
+			<summary>
+				<span class="font-semibold">Rules for this plot</span>
+				<span class="ml-auto text-xs text-muted-foreground tabular-nums">{rules.length}</span>
+			</summary>
+			<p class="pt-2 text-xs text-muted-foreground">Floor area cap: {fmtArea(r.gfaCap)} ({r.gfaCapReason}).</p>
+			<ul class="divide-y divide-border">
+				{#each rules as rule (rule.id)}
+					<li class="py-2">
+						<div class="flex items-baseline justify-between gap-3">
+							<span class="font-medium">{rule.label}</span>
+							{#if rule.binding}
+								<span class="shrink-0 text-xs font-medium text-warning-strong">Limits this plot</span>
+							{/if}
+						</div>
+						<p class="text-xs tabular-nums">{rule.value}</p>
+						<p class="text-xs text-muted-foreground">
+							{rule.labelTh} ·
+							<a href={rule.source.url} target="_blank" rel="noreferrer" class="underline-offset-2 hover:text-primary hover:underline">{rule.source.cite}</a>
+						</p>
+						{#if rule.note}
+							<p class="text-xs text-muted-foreground">{rule.note}</p>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</details>
 	</div>
-{:else}
-	<div class="p-4 text-sm text-muted-foreground">Draw a plot to see what can be built.</div>
+{:else if app.site}
+	<div class="px-4 pb-5 text-sm text-muted-foreground">Draw a plot on the map to see what can be built.</div>
 {/if}
